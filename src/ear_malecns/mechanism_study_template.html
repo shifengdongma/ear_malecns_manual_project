@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>机械感觉编码研究台 · MaleCNS</title>
+<style>
+:root{color-scheme:dark;--bg:#0c131c;--surface:#111e2a;--panel:#152432;--line:#2a4050;--text:#ebf2f4;--muted:#b0c5d0;--accent:#72e2d2;--warm:#ffcf8a;--dim:#829ba8;--content:1220px;font-family:"Segoe UI","Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;background:var(--bg);color:var(--text)}
+*{box-sizing:border-box}body{margin:0;font-size:15px;line-height:1.65}a{color:var(--accent);text-underline-offset:.2em}button,select{font:inherit;color:var(--text);background:var(--panel);border:1px solid #3c5969;border-radius:8px;padding:.56em .75em}button{cursor:pointer}button:hover:not(:disabled){background:#234152}button:disabled{opacity:.55;cursor:default}:focus-visible{outline:2px solid var(--warm);outline-offset:4px}
+.shell{max-width:var(--content);margin:auto;padding-inline:clamp(17px,4vw,48px)}
+.top{background:#0e181f;border-bottom:1px solid var(--line)}.top .shell{display:flex;min-height:60px;align-items:center;gap:18px;justify-content:space-between}.brand{font-weight:750;letter-spacing:.03em;display:flex;align-items:center;gap:11px}.mark{width:28px;height:26px;color:var(--accent)}.top-links{display:flex;gap:16px;align-items:center;font-size:13px}.top-links a{text-decoration:none}
+.hero{border-bottom:1px solid var(--line);background:radial-gradient(ellipse at 78% 14%,#183843 0,transparent 57%),linear-gradient(145deg,#111e2a,#101c26 65%,#10232e);padding:clamp(30px,5vw,64px) 0 32px}.hero-grid{display:grid;grid-template-columns:1.6fr 1fr;gap:clamp(22px,5vw,60px);align-items:center}.eyebrow{font-size:12px;font-weight:740;letter-spacing:.14em;color:var(--accent);margin:0 0 12px}.tag{display:inline-flex;align-items:center;gap:8px;padding:4px 10px;color:var(--warm);border:1px solid #77552f;background:#2b2722;border-radius:999px;font-size:12px;font-weight:650}.tag:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(27px,4.3vw,50px);line-height:1.16;letter-spacing:-.04em;margin:12px 0 16px;max-width:13em}h2{font-size:clamp(22px,2.6vw,30px);line-height:1.3;letter-spacing:-.035em}h3{font-size:17px;line-height:1.4}.lede{max-width:50em;color:#c9dce4}.facts{display:grid;grid-template-columns:1fr 1fr;border:1px solid #3b5965;border-radius:13px;overflow:hidden;background:#10222bd6}.fact{padding:14px 16px;border-right:1px solid #324c58;border-bottom:1px solid #324c58}.fact:nth-child(2n){border-right:0}.fact:nth-child(n+3){border-bottom:0}.fact b{display:block;font-size:clamp(24px,3.4vw,40px);line-height:1.15;font-variant-numeric:tabular-nums;color:var(--accent)}.fact small{color:var(--muted);font-size:12px}
+.chain{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0;margin:25px 0 0}.chain li{padding:10px 11px;border:1px solid #35515d;border-radius:8px;background:#142734;min-width:0}.chain strong{display:block;font-size:14px}.chain small{display:block;color:var(--muted);font-size:12px}.chain .num{color:var(--accent);font-family:ui-monospace,monospace;margin-right:.65em}
+.tabs{background:#101923;position:sticky;top:0;z-index:4;border-bottom:1px solid var(--line)}.tabs .shell{display:flex;align-items:stretch;gap:20px;overflow:auto}.tabs a{padding:12px 2px;white-space:nowrap;color:var(--muted);text-decoration:none}.tabs a:hover{color:var(--accent)}
+main{padding-block:32px 55px}.section{scroll-margin-top:72px;margin-bottom:42px}.kicker{color:var(--accent);font-size:12px;font-weight:750;letter-spacing:.1em;margin-bottom:5px}.section-lede{color:var(--muted);max-width:75ch;margin-top:7px}.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:clamp(14px,2.4vw,22px);min-width:0}.primary{display:grid;grid-template-columns:1.13fr 1fr;gap:12px;margin-top:19px}.reading{border-left:3px solid var(--accent)}.reading strong{color:var(--accent);font-size:clamp(25px,4vw,44px);font-weight:750;display:block;margin:5px 0;line-height:1.17;font-variant-numeric:tabular-nums}.card p+p{margin-top:8px}.muted,.sub{color:var(--muted)}.sub{font-size:13px}.caution{border-left:3px solid var(--warm);background:#19242b}.caution h3{color:var(--warm);margin-bottom:6px}
+.report-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,.47fr);gap:12px;margin-top:18px}.interactive{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:end;margin-bottom:16px}.field{display:grid;gap:4px;color:var(--muted);font-size:12px}.field select{font-size:14px;min-width:112px;width:100%}.full{min-width:min(260px,100%)}.svg-scroll{overflow-x:auto;max-width:100%}.effect-svg{min-width:530px;width:100%;height:auto;display:block}.legend{display:flex;flex-wrap:wrap;gap:12px;color:var(--muted);font-size:12px;margin-top:8px}.legend span{display:inline-flex;align-items:center;gap:6px}.legend b{width:12px;height:3px;background:var(--accent);display:inline-block}.legend .individual{width:6px;height:6px;border-radius:50%;background:#83a8b7}.legend .zero{background:#cdb588}
+dl.measurements{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px 14px;margin:16px 0 12px;font-variant-numeric:tabular-nums}dl.measurements dt,dl.measurements dd{margin:0;border-bottom:1px solid var(--line);padding-bottom:7px}dl.measurements dt{color:var(--muted)}dl.measurements dd{font-weight:650;text-align:right}
+.table-wrap{overflow:auto;max-width:100%;margin-top:12px}.table-wrap:focus{outline-offset:0}table{width:100%;border-collapse:collapse;font-size:13px;text-align:left}th,td{padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--muted);font-weight:630;background:#162734}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}tr:hover td{background:#172b38}.table-wrap button{padding:4px 8px;white-space:nowrap;font-size:12px}.table-note{display:flex;gap:11px;align-items:center;justify-content:space-between;margin-top:10px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}.actions button{font-size:13px}.action{background:#1a3c40;border-color:#477c78;color:#b2f7ea}.files{display:flex;flex-wrap:wrap;gap:7px}.chip{font-size:12px;color:#bceae4;background:#182e3a;border:1px solid #3a5a66;border-radius:5px;padding:3px 8px}.evidence-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:17px}.section-note{padding:12px 14px;border-radius:7px;border:1px solid var(--line);color:var(--muted);margin:13px 0 0}.evidence-grid p{margin:6px 0 12px}summary{cursor:pointer;color:var(--accent)}details{margin-top:12px}pre{padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;background:#0c1721;border:1px solid var(--line);border-radius:7px;font-size:12px;color:#c7daea}code{overflow-wrap:anywhere}footer{border-top:1px solid var(--line);padding:16px 0 28px;color:var(--dim);font-size:12px}.status{color:var(--warm);font-size:13px}.skip{position:absolute;left:12px;top:-80px;background:#182b38;padding:8px;z-index:10}.skip:focus{top:8px}
+@media(max-width:840px){.report-grid{grid-template-columns:1fr}.report-grid aside{display:grid;grid-template-columns:1fr 1fr;gap:2px 18px}.report-grid aside .section-note{grid-column:1/-1}}
+@media(max-width:650px){.hero-grid,.primary,.evidence-grid{grid-template-columns:1fr}.hero-grid{gap:18px}.chain{grid-template-columns:repeat(2,1fr);margin-top:18px}.top .shell{flex-wrap:wrap;gap:4px;padding-block:9px}.top-links{gap:12px}.tabs .shell{gap:10px;justify-content:space-between}.tabs a{font-size:13px}.card{padding:13px}.report-grid aside{display:block}.hero{padding-top:25px}main{padding-top:24px}.section{margin-bottom:34px}}
+@media(prefers-reduced-motion:no-preference){a,button{transition:background-color .12s,color .12s}}
+</style>
+</head>
+<body data-online="%%ONLINE%%">
+<a class="skip" href="#overview">跳到研究结果</a>
+<header class="top"><div class="shell">
+<div class="brand"><svg class="mark" viewBox="0 0 32 26" fill="none" aria-hidden="true"><path d="M1 13h6l3-9 5 19 4-16 4 8h8" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>机械感觉编码研究台</div>
+<div class="top-links"><a href="/" data-online-link>单次工作台 ↗</a><a href="/research" data-online-link>历史先导 ↗</a><span id="offlineLabel" hidden>离线报告</span></div>
+</div></header>
+<div class="hero"><div class="shell">
+<div class="hero-grid"><div><p class="eyebrow" id="dataset">MaleCNS v1.0</p><span class="tag" id="evidenceTag">计算先导</span>
+<h1>声压、感觉事件与网络活动</h1>
+<p class="lede">同一声压输入经过不同机械参考后会引发怎样的模型响应？逐通道固定感觉事件数量后，时间结构与连接拓扑的作用还留下多少？</p></div>
+<div class="facts" aria-label="批次规模"><div class="fact"><b id="runCount">—</b><small>完成的模型试次</small></div><div class="fact"><b id="seeds">—</b><small>计算随机种子</small></div><div class="fact"><b id="cells">—</b><small>MaleCNS 结构节点</small></div><div class="fact"><b id="edges">—</b><small>有向边</small></div></div></div>
+<ol class="chain" aria-label="对照链路">
+<li><strong><span class="num">01</span>固定声源</strong><small id="chainSource">等 RMS 脉冲</small></li>
+<li><strong><span class="num">02</span>机械支路</strong><small id="chainMechanics">参考响应与平坦增益</small></li>
+<li><strong><span class="num">03</span>事件匹配</strong><small>逐通道等数及均匀时序</small></li>
+<li><strong><span class="num">04</span>网络对照</strong><small>原图及分层重连图</small></li>
+</ol></div></div>
+<nav class="tabs" aria-label="报告章节"><div class="shell"><a href="#overview">结果概览</a><a href="#effects">效应与对照</a><a href="#trials">试次与回放</a><a href="#evidence">证据与复现</a></div></nav>
+<main class="shell">
+<section class="section" id="overview" aria-labelledby="overviewHeading"><p class="kicker">01 / 主要终点</p><h2 id="overviewHeading">时间结构与拓扑的交互</h2>
+<p class="section-lede" id="primaryWindow"></p>
+<div class="primary"><div class="card reading"><h3>配对差中之差</h3><strong id="primaryMean">—</strong><p class="muted" id="primaryInterval"></p><p class="sub" id="primaryInterpretation"></p></div>
+<div class="card caution"><h3>证据边界</h3><p id="boundary"></p><p class="sub">JON 输入为人工感觉事件，模型电压、放电和突触到达由 LIF 算出。一个雄性样本的固定结构图只支持计算层面的解释。</p></div></div>
+<aside class="section-note" style="margin-top:12px"><strong id="comparisonLead"></strong> <span id="comparisonStatement"></span> <span id="comparisonLimit"></span></aside></section>
+<section class="section" id="effects" aria-labelledby="effectsHeading"><p class="kicker">02 / 配对分析</p><h2 id="effectsHeading">查看分条件效应与不确定性</h2><p class="section-lede">每个点表示一个种子的条件差。区间通过种子内配对后重采样获得。多个条件用于探索，未作多重比较校正。</p>
+<div class="report-grid"><div class="card"><div class="interactive">
+<label class="field full">研究对照<select id="contrast"></select></label>
+<label class="field">指标<select id="metric"></select></label>
+<label class="field">突触增益 w₀<select id="gain"></select></label>
+</div><p class="sub" id="contrastDescription"></p><div class="svg-scroll" tabindex="0" aria-label="可横向滚动的配对图"><svg id="effectChart" class="effect-svg" role="img" aria-labelledby="chartTitle chartDescription"></svg></div>
+<div class="legend"><span><b></b>均值及 95% 重采样区间</span><span><b class="individual"></b>配对试次</span><span><b class="zero"></b>零差异</span></div>
+<details><summary>查看同一图表的数据</summary><div class="table-wrap"><table><thead><tr><th>IPI（ms）</th><th class="num">种子</th><th class="num">均值</th><th class="num">区间下限</th><th class="num">区间上限</th></tr></thead><tbody id="effectsTable"></tbody></table></div></details></div>
+<aside class="card"><div><h3>输入计数如何改变</h3><p class="sub">每个 IPI 先等声压 RMS，再对参考机械支路的脉冲事件逐通道下采样。数值为刺激窗内感觉事件的种子均值。</p></div>
+<dl id="inputCounts" class="measurements"></dl><p class="section-note">等 RMS 不会自动消除峰值和占空比差异。计数匹配后，事件时间、局部密度和同步仍可变化。</p></aside></div></section>
+<section class="section" id="trials" aria-labelledby="trialsHeading"><p class="kicker">03 / 冻结试次</p><h2 id="trialsHeading">从统计结果追查到感觉事件</h2><p class="section-lede" id="replayDescription">选择种子和刺激后可查看单次记录。在线回放先核对原放电表，再生成完整电压、事件和形态视图。</p>
+<div class="card" style="margin-top:17px">
+<div class="interactive">
+<label class="field">随机种子<select id="trialSeed"></select></label>
+<label class="field">脉冲间隔<select id="trialIpi"></select></label>
+<label class="field">输入处理<select id="trialTiming"></select></label>
+<label class="field">连接图<select id="trialTopology"></select></label>
+</div>
+<p class="status" id="replayStatus" role="status" aria-live="polite"></p>
+<div class="table-wrap" tabindex="0" aria-label="可横向滚动的试次表"><table><thead><tr><th>输入</th><th>支路</th><th>连接图</th><th class="num">w₀ mV</th><th class="num">感觉事件</th><th class="num">下游放电</th><th>事件 SHA-256</th><th data-online-only>操作</th></tr></thead><tbody id="trialTable"></tbody></table></div>
+<div class="table-note"><span id="trialCount" class="sub"></span><button id="downloadTrials" type="button">导出全部试次 CSV</button></div></div></section>
+<section class="section" id="evidence" aria-labelledby="evidenceHeading"><p class="kicker">04 / 计算审计</p><h2 id="evidenceHeading">数据来源、控制检查与复现</h2>
+<div class="evidence-grid"><div class="card"><h3>结构数据与模拟边界</h3><p id="structureEvidence" class="muted"></p><p id="rewireEvidence" class="muted"></p><div class="files" id="validationChips"></div></div><div class="card"><h3>物理响应与特征标定</h3><p id="mechanicalEvidence" class="muted"></p><p id="calibrationEvidence" class="muted"></p><details><summary>查看逐刺激的声压、机械质量与哈希</summary><pre id="diagnostics"></pre></details></div></div>
+<div class="card" style="margin-top:12px"><h3>下载研究记录</h3><p class="sub" id="runId"></p><div class="actions"><button type="button" id="downloadEffects">配对效应 CSV</button><button type="button" id="downloadDifferences">逐种子差值 CSV</button><button type="button" id="downloadProtocol">协议 JSON</button><a class="action" id="offlineDownload" href="#" data-online-only style="font-size:13px;border:1px solid #477c78;border-radius:8px;padding:.56em .75em;text-decoration:none">下载可交互离线报告</a></div><details><summary>查看冻结图与执行协议</summary><pre id="protocol"></pre></details></div></section>
+</main>
+<footer><div class="shell" id="footerNote">MaleCNS v1.0 结构数据由项目合作方发布。研究记录的具体引用及许可见项目数据来源文档。</div></footer>
+<script id="studyData" type="application/json">/*STUDY_RESULTS*/</script>
+<script>/*STUDY_SCRIPT*/</script>
+</body></html>

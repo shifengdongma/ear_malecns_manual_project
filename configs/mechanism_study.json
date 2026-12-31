@@ -1,0 +1,12 @@
+{
+  "schema": "ear-malecns-mechanism-study-v1",
+  "trial_seeds": [11, 23, 37, 53, 71, 97, 113, 137, 163, 181, 211, 257],
+  "ipi_ms": [15, 36, 72],
+  "reference_ipi_ms": 36,
+  "frequency_hz": 250,
+  "rms_pa": 0.5,
+  "w0_mv": 1.0,
+  "sensitivity_w0_mv": [0.75, 1.25],
+  "primary_metric": "downstream_stimulus_spikes",
+  "minimum_changed_edge_fraction": 0.05
+}

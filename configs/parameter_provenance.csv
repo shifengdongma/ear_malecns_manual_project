@@ -5,11 +5,12 @@ v_th,-50,mV,assumed,technical manual section 11,low,,Engineering threshold
 v_reset,-60,mV,assumed,technical manual section 11,low,,Engineering reset
 refractory,2,ms,assumed,technical manual section 11,low,,Computational refractory period
 delay,1.5,ms,assumed,technical manual section 11,low,0.5;1.5;3;5,Not inferred from morphology
-w0,0.5,mV,assumed,technical manual section 11,low,0.125;0.25;0.5;1;2,Log synapse-count gain
+w0_stage1,0.5,mV,assumed,pipeline stage1,low,0.125;0.25;0.5;1;2,Historical log synapse-count gain
+w0_mechanism_study,1,mV,assumed,configs/mechanism_study.json,low,0.75;1;1.25,Study baseline plus two prespecified gain scenarios
 input_weight,6,mV,assumed,stage1 software fixture,low,3;6;12,Changed from scaffold 2 mV for software propagation test; not fitted
-unknown_nt_sign,1,dimensionless,assumed,engineering scenario,low,-1;1,Receptor context unresolved
+uncertain_nt_sign,1,dimensionless,assumed,engineering scenario,low,-1;0;1,Single run scenarios; paired study holds this fixed
 nt_classification,dataset annotation,category,predicted,neuPrint consensusNt or predictedNt,low,,ACh positive; GABA negative; all others uncertain
-real_edge_weight,dataset neuron-pair total,count,measured,MaleCNS structural reconstruction,medium,,Only for real snapshots; not physiological conductance
+real_edge_weight,dataset neuron-pair total,count,reconstructed,MaleCNS structural reconstruction,medium,,Only for real snapshots; not physiological conductance
 synthetic_edge_weight,10,count,assumed,software fixture,low,,Not MaleCNS data
 fixed_input_baseline,20,Hz,assumed,technical manual experiment 0,low,,Independent Bernoulli discretization of Poisson drive
 fixed_input_stimulus,100,Hz,assumed,technical manual experiment 0,low,,Not an acoustic carrier frequency
@@ -21,3 +22,7 @@ encoder_max_rate,150,Hz,assumed,pipeline M1 design,low,,Rate ceiling
 encoder_threshold,0.30,dimensionless,assumed,pipeline M1 design,low,,Normalized feature threshold
 encoder_gain,1,dimensionless,assumed,pipeline M1 design,low,0.25;0.5;1;2;4,Exponential saturation gain
 normalization_quantiles,5;95,percentile,assumed,technical manual section 17,low,,Fit pooled training envelopes and freeze for tests
+transfer_anchor,250,Hz,assumed,configs/mechanism_study.json,medium,,Zero-phase gain matched at stimulus carrier
+demo_resonance,900,Hz,assumed,software reference transfer,low,,Never fitted to OpenEar or physical measurements
+analysis_window,200 to 800,ms,assumed,configs/pipeline_real_demo.yaml,high,,Half-open window for the default synthetic study
+metf_reference,Table 2 SFV,dB re 1 um/s/Pa,measured,Koch et al. DOI 10.1038/s41598-022-21245-w,medium,,Published population tolerance at tabulated points only

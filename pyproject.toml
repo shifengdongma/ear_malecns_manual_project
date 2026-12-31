@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ear-malecns"
-version = "0.2.0"
+version = "0.3.0"
 description = "Research scaffold for human-ear FEM derived features driving a MaleCNS-constrained neural model"
 requires-python = ">=3.11"
 dependencies = [
@@ -22,6 +22,8 @@ ear-malecns-connectome = "ear_malecns.connectome_experiment:main"
 ear-malecns-brain-report = "ear_malecns.brain_report:main"
 ear-malecns-workbench = "ear_malecns.workbench_server:main"
 ear-malecns-research = "ear_malecns.research:main"
+ear-malecns-study = "ear_malecns.mechanism_study:main"
+ear-malecns-mechanics = "ear_malecns.mechanics_cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -30,4 +32,4 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-ear_malecns = ["brain_report_template.html", "workbench_template.html", "research_report_template.html", "workbench_sync.js"]
+ear_malecns = ["*.html", "*.js"]

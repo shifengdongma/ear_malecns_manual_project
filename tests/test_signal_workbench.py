@@ -29,6 +29,22 @@ def test_invalid_experiment_rejected(values):
         parameters(values)
 
 
+def test_uncertain_sign_setting_and_default():
+    assert parameters({})['uncertain_sign'] == 1
+    assert parameters({'uncertain_sign': -1})['uncertain_sign'] == -1
+    assert parameters({'uncertain_sign': 0})['uncertain_sign'] == 0
+    with pytest.raises(ValueError, match='neurotransmitter sign'):
+        parameters({'uncertain_sign': .5})
+
+
+def test_induced_distance_is_distinct_from_original_discovery_layer():
+    engine=Engine.__new__(Engine)
+    engine.ids=[1,2,3,4]
+    engine.seed_ids=[1,4]
+    engine.edges=pd.DataFrame({'bodyId_pre':[1,2,1], 'bodyId_post':[2,3,3]})
+    assert engine.shortest_original_hops == {1:0,4:0,2:1,3:1}
+
+
 def test_delayed_excitation_and_inhibition_have_correct_recorded_voltages():
     # A small fixture verifies the mechanism independently of the real graph.
     engine=Engine.__new__(Engine)

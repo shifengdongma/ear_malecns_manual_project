@@ -1,5 +1,24 @@
 # 声源到 MaleCNS 神经活动 · 完整链路工作台
 
+## 2026-12-31 研究版
+
+本仓库将单点声压、可替换机械响应、共享特征标定和 MaleCNS 听觉子图放在同一个可审计实验里。当前结构为 65 个 JO 输入、265 个节点、6,535 条边。人耳 ZETA PLY 用于几何展示。目前没有完成人耳 FEM 求解或果蝇生理拟合。
+
+- [优化后的研究与实施方案](docs/IMPLEMENTATION_PLAN_V2.md) 和 [完整课题介绍](docs/RESEARCH_PROPOSAL_ZH.md)
+- [新版用户手册](docs/user-manual.md) 和 [频域、时域机械数据契约](docs/MECHANICS_DATA_CONTRACT.md)
+- [本轮 336 次模型运行的设计与结果](docs/MECHANISM_STUDY_PROTOCOL.md)
+
+在数据根与源码分离的 Windows 工作树启动：
+
+```powershell
+$storage = 'H:/基于人耳有限元机械响应与果蝇听觉连接组的跨物种机械感觉编码联合仿真框架/ear_malecns_manual_project'
+./start_signal_workbench.ps1 -StorageRoot $storage -Port 8767 -Study
+```
+
+同一服务的 `/study` 显示本轮研究证据、区间和冻结试次，`/` 是单次同步操作台，`/research` 保留 65 次历史先导报告。重复仿真及网页导入保存在 H 盘，回放不会改变已冻结的试次。运行入口和数据恢复方式见新版手册。
+
+## 历史版本概述
+
 2026-10-07 科研升级：[启动与使用手册](docs/STARTUP_AND_USAGE.md) · [研究协议与论文设计](docs/RESEARCH_PROTOCOL.md) · [完整研究链路图](docs/research-pipeline.svg)。新增等 RMS、多种子配对、时序空模型、消融、增益敏感性和中文术语，65 次实际先导运行的交互报告在本机 **http://127.0.0.1:8765/research**。
 
 

@@ -2,8 +2,7 @@
 from pathlib import Path
 from datetime import datetime, timezone
 import copy
-import hashlib
-import json
+from functools import cached_property
 import struct
 import uuid
 
@@ -12,17 +11,20 @@ import pandas as pd
 from scipy.signal import hilbert, chirp
 from scipy.ndimage import gaussian_filter1d
 
-from .config import load_config
-from .fem_io import synthetic_transfer_response, write_fem_h5, read_fem_h5
+from .config import load_config, project_config
+from .fem_io import feature_input, flat_reference, mechanical_evidence, synthetic_transfer_response, write_fem_h5
 from .encoder import equivalent_particle_velocity_mm_s
+from .events import event_digest
+from .mechanical_bridge import analysis_window, open_time_series, open_transfer
+from .mechanical_transfer import transfer_response
 from .pipeline import encode_events, control_snapshot
-from .provenance import sha256, verify_manifest, write_json, manifest
+from .provenance import code_fingerprints, sha256, verify_manifest, write_json, manifest
 from .stimulus import gated_tone, pulse_song_like
 from .brain_report import segments_from_swc
 
 DEFAULTS = dict(kind='tone', frequency_hz=250., amplitude_pa=1., ipi_ms=36., modulation_hz=20.,
                 w0_mv=1., input_weight_mv=6., delay_ms=1.5, tau_m_ms=20., encoder_gain=1.,
-                seed=42, topology='original', mechanical='demo')
+                uncertain_sign=1.,seed=42, topology='original', mechanical='demo')
 
 
 def parameters(values):
@@ -37,10 +39,16 @@ def parameters(values):
         if not np.isfinite(value) or not low <= value <= high:
             raise ValueError(f'{name} must be in [{low}, {high}]')
         p[name] = value
+    polarity=float(p['uncertain_sign'])
+    if polarity not in (-1.,0.,1.):
+        raise ValueError('Uncertain neurotransmitter sign must be -1, 0 or +1')
+    p['uncertain_sign']=polarity
     if float(p['seed']) != int(p['seed']) or not 0 <= int(p['seed']) <= 2**32-1:
         raise ValueError('Invalid random seed')
     p['seed'] = int(p['seed'])
-    if p['kind'] not in ['tone', 'pulse', 'am', 'chirp', 'noise', 'wav'] or p['mechanical'] not in ['demo', 'direct', 'imported'] or p['topology'] not in ['original', 'rewired', 'weight_shuffled']:
+    if (p['kind'] not in ['tone', 'pulse', 'am', 'chirp', 'noise', 'wav']
+            or p['mechanical'] not in ['demo', 'direct', 'flat', 'imported', 'transfer']
+            or p['topology'] not in ['original', 'rewired', 'weight_shuffled', 'stratified']):
         raise ValueError('Invalid experiment mode')
     if p['kind'] == 'wav' and p['mechanical'] != 'imported':
         wave = np.asarray(p.get('waveform'), dtype=float)
@@ -94,16 +102,20 @@ def source_wave(p):
 
 def mechanical_data(p):
     t, pressure = source_wave(p)
+    evidence = None
     if p['mechanical'] == 'direct':
-        # Dimensionless baseline stored in the common software adapter only.
-        # These arrays are explicitly not physical stapes velocity/TM displacement.
-        tm, velocity = np.zeros_like(pressure), pressure.copy()
+        # The encoder reads pressure directly. No proxy is written as a mechanical quantity.
+        tm = velocity = np.zeros_like(pressure)
         version = 'ACOUSTIC_DIRECT_BASELINE_NOT_EAR_FEM'
+    elif p['mechanical'] == 'flat':
+        tm, velocity, evidence = flat_reference(pressure, 10000.)
+        version = evidence['model_id']
     else:
         tm, velocity = synthetic_transfer_response(pressure, 10000.)
         version = 'SYNTHETIC_REFERENCE_TRANSFER_NOT_OPENEAR_FEM'
     return dict(time_s=t, pressure_pa=pressure, tm_displacement_m=tm,
-                stapes_velocity_m_s=velocity, sample_rate_hz=10000., fem_version=version)
+                stapes_velocity_m_s=velocity, sample_rate_hz=10000., fem_version=version,
+                evidence=mechanical_evidence(version, evidence), window_s=[.2, .8])
 
 
 def fit_reference_calibration(mechanical):
@@ -112,12 +124,14 @@ def fit_reference_calibration(mechanical):
     for kind in ['tone', 'pulse']:
         for amplitude in [.1, .25, 1., 2.]:
             d = mechanical_data({**DEFAULTS, 'kind': kind, 'amplitude_pa': amplitude, 'mechanical': mechanical})
-            env = gaussian_filter1d(np.abs(hilbert(d['stapes_velocity_m_s'])), 50)
+            signal, _, unit = feature_input(d)
+            env = gaussian_filter1d(np.abs(hilbert(signal)), 50)
             logs.append(np.log(env+1e-15))
     lo, hi = np.quantile(np.concatenate(logs), [.05, .95])
     return dict(q_low=float(lo), q_high=float(hi), envelope_tau_ms=5.,
                 source='Frozen synthetic reference set; not physiology fitting',
-                amplitudes_pa=[.1, .25, 1., 2.], kinds=['tone', 'pulse'], mechanical=mechanical)
+                amplitudes_pa=[.1, .25, 1., 2.], kinds=['tone', 'pulse'], mechanical=mechanical,
+                input_unit=unit, evidence_status='software_reference')
 
 
 def ply_surface(path):
@@ -150,13 +164,6 @@ def ply_surface(path):
                 edges=[list(e) for e in sorted(edges)[::3]], sha256=sha256(path))
 
 
-def analysis_window(duration):
-    """A positive stimulus window is required for rates and latency statistics."""
-    if not np.isfinite(duration) or not .4 < duration <= 2:
-        raise ValueError('Workbench requires duration >0.4 and <=2 s for a nonempty analysis window')
-    return .2,duration-.2
-
-
 class Engine:
     def __init__(self, root, *, load_assets=True):
         self.root=root
@@ -169,13 +176,19 @@ class Engine:
         self.ids=self.nodes.bodyId.astype(int).tolist()
         self.index={body:i for i,body in enumerate(self.ids)}
         self.seed_ids=sorted(pd.read_csv(self.snapshot/'auditory_input_cells.csv').bodyId.astype(int))
-        self.cfg=load_config(root/'configs/pipeline_real_demo.yaml')
+        self.config_path=project_config(root,'pipeline_real_demo.yaml')
+        self.cfg=load_config(self.config_path)
         self.directory=root/'outputs/workbench'
         self.directory.mkdir(parents=True,exist_ok=True)
         self.calibrations={m:fit_reference_calibration(m) for m in ['demo','direct']}
-        for m,c in self.calibrations.items():
-            write_json(self.directory/f'calibration_{m}.json',c)
         self.assets=self.bootstrap() if load_assets else None
+
+    @cached_property
+    def shortest_original_hops(self):
+        import networkx as nx
+        graph=nx.from_pandas_edgelist(self.edges,'bodyId_pre','bodyId_post',create_using=nx.DiGraph)
+        graph.add_nodes_from(self.ids)
+        return nx.multi_source_dijkstra_path_length(graph,self.seed_ids,weight=None)
 
     def bootstrap(self):
         cells=[]
@@ -186,6 +199,7 @@ class Engine:
         for row in self.nodes.to_dict('records'):
             nt=row.get('consensusNt','unknown')
             cells.append(dict(id=str(row['bodyId']),type=str(row['type']),hop=int(row['hop']),
+                shortest_original_hops=self.shortest_original_hops.get(int(row['bodyId'])),
                 nt='unknown' if pd.isna(nt) else str(nt),pos=positions[int(row['bodyId'])],seed=bool(row['is_seed'])))
         skeletons=[]
         folder=self.root/'skeletons/male-cns-v1.0/all_auditory'
@@ -214,44 +228,86 @@ class Engine:
         cfg=copy.deepcopy(self.cfg)
         cfg['project']['seed']=p['seed']
         cfg['encoder']['gain']=p['encoder_gain']
-        for key in ['w0_mv','input_weight_mv','delay_ms','tau_m_ms']:
+        for key in ['w0_mv','input_weight_mv','delay_ms','tau_m_ms','uncertain_sign']:
             cfg['snn'][key]=p[key]
         cfg['snn']['delay_ms']=round(p['delay_ms']/.1)*.1
-        run_id=datetime.now(timezone.utc).strftime('signal_%Y%m%dT%H%M%S_')+uuid.uuid4().hex[:8]
-        out=self.directory/'experiments'/run_id
-        out.mkdir(parents=True,exist_ok=False)
-        if p['mechanical']=='imported':
+        import_hash=None
+        if p['mechanical'] in ('imported','transfer'):
             fem_id=p.get('fem_id','')
             if not isinstance(fem_id,str) or len(fem_id)!=32 or any(c not in '0123456789abcdef' for c in fem_id):
-                raise ValueError('Import a FEM HDF5 and shared calibration first')
-            d=read_fem_h5(self.directory/'imports'/fem_id/'response.h5')
-            calibration=json.loads((self.directory/'imports'/fem_id/'calibration.json').read_text(encoding='utf-8'))
+                raise ValueError('Import a mechanical response or transfer with shared calibration first')
+            imports=self.directory/'imports'
+            if p['mechanical']=='transfer':
+                transfer,calibration,digest=open_transfer(imports,fem_id)
+                time,pressure=source_wave(p)
+                d=transfer_response(transfer,time,pressure,10000.,source_sha256=digest)
+                d['window_s']=[.2,.8]
+            else:
+                d,calibration=open_time_series(imports,fem_id)
+            import_path=imports/fem_id/'manifest.json'
+            import_hash=sha256(import_path) if import_path.exists() else None
         else:
             d=mechanical_data(p)
-            calibration=self.calibrations[p['mechanical']]
+            calibration=self.calibrations['demo' if p['mechanical']=='flat' else p['mechanical']]
         duration=len(d['time_s'])/d['sample_rate_hz']
-        onset,offset=analysis_window(duration)
+        onset,offset=analysis_window(duration,d.get('window_s'))
         cfg['snn']['simulation_ms']=duration*1000
         cfg['fixed_input']['onset_s']=onset
         cfg['fixed_input']['offset_s']=offset
-        write_fem_h5(out/'mechanical.h5',d['time_s'],d['pressure_pa'],d['tm_displacement_m'],d['stapes_velocity_m_s'],d['sample_rate_hz'],d['fem_version'])
-        write_json(out/'calibration.json',calibration)
+        return self._record(p,cfg,d,calibration,import_hash=import_hash)
+
+    def replay_study(self, frozen):
+        """Record all traces only after reproducing the paired trial's frozen spikes."""
+        trial=frozen["trial"]
+        source_kind=frozen['response']['evidence']['kind']
+        p=parameters(dict(kind='pulse', ipi_ms=trial['ipi_ms'], frequency_hz=frozen['plan']['frequency_hz'],
+                rms_match_pa=frozen['plan']['rms_pa'], seed=trial['seed'], w0_mv=trial['w0_mv'],
+                topology=trial['topology'], mechanical={'demo_transfer':'demo','flat_reference':'flat'}.get(source_kind,'transfer')))
+        cfg=frozen['cfg']
+        for key in ('w0_mv','tau_m_ms','delay_ms','input_weight_mv','uncertain_sign'):
+            p[key]=cfg['snn'][key]
+        p['encoder_gain']=cfg['encoder']['gain']
+        p['topology_seed']=trial['topology_seed']
+        return self._record(p,cfg,frozen['response'],frozen['calibration'],frozen=frozen)
+
+    def _record(self,p,cfg,d,calibration,*,import_hash=None,frozen=None):
+        duration=len(d['time_s'])/d['sample_rate_hz']
+        onset,offset=cfg['fixed_input']['onset_s'],cfg['fixed_input']['offset_s']
         channels,times,z,rate=encode_events(d,cfg,calibration,len(self.seed_ids))
+        if frozen:
+            channels,times=frozen['events']
+        run_id=datetime.now(timezone.utc).strftime('signal_%Y%m%dT%H%M%S_')+uuid.uuid4().hex[:8]
+        out=self.directory/'experiments'/run_id
+        out.mkdir(parents=True,exist_ok=False)
+        write_fem_h5(out/'mechanical.h5',**d)
+        write_json(out/'calibration.json',calibration)
         np.savez_compressed(out/'fixed_input.npz',body_ids=self.seed_ids,channels=channels,times_s=times,
                             dt_ms=.1,duration_ms=cfg['snn']['simulation_ms'])
         selected=self.snapshot
-        if p['topology']!='original':
+        if frozen:
+            edges=frozen['edges']
+            graph_hash=frozen['graph_hash']
+            if p['topology']!='original':
+                edges.to_parquet(out/'replay_edges.parquet',index=False)
+        elif p['topology']!='original':
             selected=out/'control_snapshot'
-            control_snapshot(self.snapshot,selected,p['topology'],p['topology_seed'])
-        edges=pd.read_parquet(selected/'edges.parquet')
+            control_snapshot(self.snapshot,selected,p['topology'],p['topology_seed'],
+                             uncertain_sign=cfg['snn']['uncertain_sign'])
+            edges=pd.read_parquet(selected/'edges.parquet')
+            graph_hash=sha256(selected/'edges.parquet')
+        else:
+            edges=self.edges
+            graph_hash=sha256(self.snapshot/'edges.parquet')
         spikes,vt,voltage,connections,arrivals=self.simulate(edges,channels,times,cfg)
+        if frozen:
+            pd.testing.assert_frame_equal(spikes,frozen['expected_spikes'],check_exact=True)
         from .stage1 import summarize
         from .analysis import first_spike_latency
         neurons,hops=summarize(self.nodes,spikes,cfg)
         spikes.to_parquet(out/'spikes.parquet',index=False)
         neurons.to_csv(out/'neuron_metrics.csv',index=False)
         hops.to_csv(out/'hop_metrics.csv',index=False)
-        latency=first_spike_latency(spikes,200,self.ids,(duration-.2)*1000)
+        latency=first_spike_latency(spikes,onset*1000,self.ids,offset*1000)
         latency.to_csv(out/'latency.csv',index=False)
         np.savez_compressed(out/'voltage.npz',body_ids=self.ids,time_ms=vt,voltage_mv=voltage,
                             sample_dt_ms=.2,monitor_when='end')
@@ -263,18 +319,27 @@ class Engine:
         lmap=latency.set_index('bodyId').latency_ms
         stride=max(1,int(np.ceil(len(z)/2500)))
         take=slice(None,None,stride)
-        env=gaussian_filter1d(np.abs(hilbert(d['stapes_velocity_m_s'])),d['sample_rate_hz']*.005)
+        signal,quantity,unit=feature_input(d)
+        env=gaussian_filter1d(np.abs(hilbert(signal)),max(d['sample_rate_hz']*.005,1.))
         freq=np.fft.rfftfreq(len(z),1/d['sample_rate_hz'])
         power=np.abs(np.fft.rfft(d['pressure_pa']))**2
         keep=freq<=1000
+        active=(d['time_s']>=onset)&(d['time_s']<offset)
         features=dict(dominant_hz=float(freq[np.argmax(power)]) if power.max()>0 else 0.,
             peak_pressure_pa=float(np.max(np.abs(d['pressure_pa']))),
-            stimulus_rms_pa=float(np.sqrt(np.mean(d['pressure_pa'][(d['time_s']>=.2)&(d['time_s']<.8)]**2))),
+            stimulus_rms_pa=float(np.sqrt(np.mean(d['pressure_pa'][active]**2))) if active.any() else None,
             onset_ms=200 if p['kind']!='wav' and p['mechanical']!='imported' else None,
             ipi_ms=p['ipi_ms'] if p['kind']=='pulse' and p['mechanical']!='imported' else None,
             encoder='Envelope/adaptation M1; no fitted carrier-selective JO tuning')
+        replay=dict(study_id=frozen['run_id'],trial_id=frozen['trial']['trial_id'],
+                    seed=p['seed'],ipi_ms=frozen['trial']['ipi_ms'],topology=p['topology'],
+                    timing=frozen['trial']['timing'],exact_spikes_verified=True) if frozen else None
         data=dict(id=run_id,parameters={k:v for k,v in p.items() if k!='waveform'},config=cfg,
             mechanical_source=d['fem_version'],features=features,duration_ms=duration*1000,
+            analysis_window_ms=[onset*1000,offset*1000],mechanical_evidence=d['evidence'],
+            encoder_input=dict(quantity=quantity,unit=unit),
+            calibration_evidence={k:calibration.get(k) for k in ['evidence_status','model_id','input_unit']},
+            replay=replay,graph_sha256=graph_hash,event_sha256=event_digest(channels,times),
             trace=dict(time_ms=np.round(d['time_s'][take]*1000,3).tolist(),pressure_pa=np.round(d['pressure_pa'][take],8).tolist(),
                 tm_m=d['tm_displacement_m'][take].tolist(),stapes_m_s=d['stapes_velocity_m_s'][take].tolist(),
                 envelope=env[take].tolist(),normalized=np.round(z[take],5).tolist(),rate_hz=np.round(rate[take],4).tolist(),
@@ -291,12 +356,14 @@ class Engine:
         write_json(out/'config.json',cfg)
         write_json(out/'manifest.json',manifest([f for f in out.iterdir() if f.is_file()],source='REAL_MALECNS_SIGNAL_WORKBENCH',
             dataset='male-cns:v1.0',graph_manifest_sha256=sha256(selected/'manifest.json'),
-            source_code_sha256={str(f.relative_to(self.root)):sha256(f) for f in sorted((self.root/'src').rglob('*.py'))},
+            edge_table_sha256=graph_hash,replay=replay,
+            source_code_sha256=code_fingerprints(),config_source_sha256=sha256(self.config_path),
+            import_manifest_sha256=import_hash,mechanical_evidence=d['evidence'],
             calibration_mode='shared_frozen',mechanical_source=d['fem_version'],voltage_monitor='all cells; 0.2 ms; end of step',
             arrivals='Derived exactly from monitored presynaptic spikes and Brian synaptic delays; not proof of postsynaptic causation'))
         return data
 
-    def simulate(self,edges,channels,times,cfg, *, record_voltage=True):
+    def simulate(self,edges,channels,times,cfg, *, record_voltage=True, record_arrivals=True):
         from brian2 import Network,StateMonitor,start_scope,defaultclock,prefs,seed,ms,mV
         from .snn import build_lif_network,attach_event_input
         from .analysis import spike_table
@@ -312,6 +379,10 @@ class Engine:
         net=Network(*objects)
         net.run(cfg['snn']['simulation_ms']*ms)
         spikes=spike_table(monitor,to_body)
+        vt=np.asarray(voltage.t/ms) if voltage is not None else np.empty(0)
+        vv=np.asarray(voltage.v/mV) if voltage is not None else np.empty((len(self.ids),0))
+        if not record_arrivals:
+            return spikes,vt,vv,[],[]
         connections=[[int(a),int(b),round(float(w),8),round(float(delay),6)] for a,b,w,delay in
                      zip(syn.i[:],syn.j[:],syn.w[:]/mV,syn.delay[:]/ms)]
         recorded_trains=monitor.spike_trains()
@@ -320,6 +391,4 @@ class Engine:
         for ei,(a,b,w,delay) in enumerate(connections):
             arrivals.extend([round(float(t+delay),3),ei] for t in trains[a] if t+delay<cfg['snn']['simulation_ms'])
         arrivals.sort(key=lambda a:(a[0],a[1]))
-        vt=np.asarray(voltage.t/ms) if voltage is not None else np.empty(0)
-        vv=np.asarray(voltage.v/mV) if voltage is not None else np.empty((len(self.ids),0))
         return spikes,vt,vv,connections,arrivals

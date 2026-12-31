@@ -10,12 +10,14 @@ from pathlib import Path
 import secrets
 import threading
 import uuid
+from urllib.parse import parse_qs, urlsplit
 
 from .paths import configure_storage
-from .signal_workbench import Engine, analysis_window
-from .provenance import write_json, verify_manifest
-from .fem_io import read_fem_h5
-from .view_templates import workbench_html, research_html
+from .signal_workbench import Engine, parameters
+from .provenance import write_json, verify_manifest, write_pointer
+from .mechanical_bridge import import_time_series, import_transfer
+from .mechanism_study import read_latest_study, study_directory, read_replay
+from .view_templates import workbench_html, research_html, study_html
 
 
 def main(argv=None):
@@ -52,10 +54,14 @@ def main(argv=None):
         folder=engine.directory/'experiments'/identifier
         verify_manifest(folder)
         return json.loads((folder/'experiment.json').read_text(encoding='utf-8'))
-    def execute(identifier,params):
+    def execute(identifier,params,*,replay=False):
         with lock:jobs[identifier]={'state':'running'}
         try:
-            data=engine.run(params)
+            if replay:
+                folder=study_directory(engine.root,params["run_id"])
+                data=engine.replay_study(read_replay(folder,params["trial_id"],engine))
+            else:
+                data=engine.run(params)
             with lock:jobs[identifier]={'state':'complete','experiment':data['id']}
         except Exception as error:
             with lock:jobs[identifier]={'state':'failed','message':str(error)}
@@ -81,6 +87,24 @@ def main(argv=None):
             try:
                 path=self.path.split('?',1)[0]
                 if path=='/':return self.send(template,'text/html; charset=utf-8')
+                if path=='/api/health':
+                    return self.send({'dataset':'male-cns:v1.0','capabilities':['study','transfer','replay'],
+                                      'storage':str(engine.root),'source':str(Path(__file__).resolve())})
+                if path=='/api/session':
+                    return self.send({'token':token})
+                if path=='/study':
+                    try:
+                        run_id=parse_qs(urlsplit(self.path).query).get('run',[None])[0]
+                        folder=study_directory(engine.root,run_id) if run_id else read_latest_study(engine.root)
+                    except FileNotFoundError:
+                        return self.send('Run scripts/27_run_mechanism_study.py to publish a completed batch.',
+                                         'text/plain; charset=utf-8',status=404)
+                    data=json.loads((folder/'results.json').read_text(encoding='utf-8'))
+                    return self.send(study_html(data,online=True),'text/html; charset=utf-8')
+                if path.startswith('/api/study-export/'):
+                    folder=study_directory(engine.root,path.rsplit('/',1)[-1])
+                    return self.send((folder/'index.html').read_bytes(),'text/html; charset=utf-8',
+                                     filename='mechanism_study.html')
                 if path=='/research':
                     latest=engine.root/'outputs/research/latest.json'
                     if not latest.exists():return self.send('Run scripts/23_run_research.py first','text/plain; charset=utf-8',status=404)
@@ -91,7 +115,7 @@ def main(argv=None):
                     data=json.loads((report.parent/'results.json').read_text(encoding='utf-8'))
                     return self.send(research_html(data,(report.parent/'research_summary.png').read_bytes()),'text/html; charset=utf-8')
                 if path=='/api/bootstrap':
-                    cases=json.loads(cache_file.read_text())['cases'] if cache_file.exists() else []
+                    cases=json.loads(cache_file.read_text(encoding='utf-8'))['cases'] if cache_file.exists() else []
                     return self.send({**engine.assets,'token':token,'cases':cases})
                 if path.startswith('/api/job/'):
                     with lock:copy_state=jobs.get(path.rsplit('/',1)[-1],{'state':'unknown'})
@@ -106,7 +130,7 @@ def main(argv=None):
                     (folder/'visual_report.html').write_text(exported,encoding='utf-8')
                     return self.send(exported,'text/html; charset=utf-8',filename='signal_visual_report.html')
                 return self.send({'error':'Not found'},status=404)
-            except (ValueError,OSError,KeyError) as error:return self.send({'error':str(error)},status=400)
+            except (ValueError,OSError,KeyError,TypeError) as error:return self.send({'error':str(error)},status=400)
         def do_POST(self):
             origin=self.headers.get('Origin')
             if not self.valid_host() or self.headers.get('X-Workbench-Token')!=token or origin not in [None,f'http://127.0.0.1:{args.port}']:
@@ -115,39 +139,41 @@ def main(argv=None):
                 length=int(self.headers.get('Content-Length','0'))
                 if not 0<length<=30*1024*1024:raise ValueError('Request must be at most 30 MB')
                 payload=json.loads(self.rfile.read(length))
-                if self.path=='/api/run':
-                    from .signal_workbench import parameters
-                    values=parameters(payload)
+                if not isinstance(payload,dict):
+                    raise ValueError('Request body must be a JSON object')
+                if self.path in ('/api/run','/api/replay-study'):
+                    replay=self.path=='/api/replay-study'
+                    if replay:
+                        if (set(payload)!={'run_id','trial_id'} or
+                                not all(isinstance(v,str) and 0<len(v)<=110 for v in payload.values())):
+                            raise ValueError('Replay requires a study run id and a trial id')
+                        values=payload
+                    else:
+                        values=parameters(payload)
                     with lock:
                         if any(j['state'] in ['queued','running'] for j in jobs.values()):
                             return self.send({'error':'A simulation is already running; wait for completion'},status=409)
+                        if len(jobs)>=128:
+                            del jobs[next(iter(jobs))]
                         identifier=uuid.uuid4().hex;jobs[identifier]={'state':'queued'}
-                    worker.submit(execute,identifier,values)
+                    worker.submit(execute,identifier,values,replay=replay)
                     return self.send({'job':identifier},status=202)
                 if self.path=='/api/import-fem':
                     binary=base64.b64decode(payload['hdf5'],validate=True)
-                    calibration=payload['calibration']
-                    import numpy as np
-                    if len(binary)>20*1024*1024 or not np.isfinite([calibration['q_low'],calibration['q_high']]).all() or calibration['q_high']<=calibration['q_low'] or calibration['envelope_tau_ms']!=5:
-                        raise ValueError('FEM needs <=20 MB HDF5 and valid frozen 5 ms envelope calibration')
-                    identifier=uuid.uuid4().hex;folder=engine.directory/'imports'/identifier;folder.mkdir(parents=True)
-                    (folder/'response.h5').write_bytes(binary)
-                    import h5py
-                    with h5py.File(folder/'response.h5','r') as f:
-                        for name in ['stimulus/time_s','stimulus/pressure_Pa','fem/tm_displacement_m','fem/stapes_velocity_m_s']:
-                            if f[name].ndim!=1 or f[name].size>100000:raise ValueError('FEM arrays must be 1D, at most 100000 samples')
-                    data=read_fem_h5(folder/'response.h5')
-                    duration=len(data['time_s'])/data['sample_rate_hz']
-                    analysis_window(duration)
-                    write_json(folder/'calibration.json',calibration)
-                    return self.send({'fem_id':identifier,'version':data['fem_version'],'duration_s':duration})
+                    return self.send(import_time_series(engine.directory/'imports',binary,payload['calibration']))
+                if self.path=='/api/import-transfer':
+                    return self.send(import_transfer(engine.directory/'imports',payload['csv'],
+                                                     payload['source'],payload['calibration']))
                 return self.send({'error':'Not found'},status=404)
-            except (ValueError,TypeError,KeyError,OSError) as error:return self.send({'error':str(error)},status=400)
+            except (ValueError,TypeError,KeyError,OSError,OverflowError,RecursionError) as error:
+                return self.send({'error':str(error)},status=400)
         def log_message(self,fmt,*values):
             if not self.path.startswith('/api/job/'):
                 print(fmt % values,flush=True)
     server=ThreadingHTTPServer(('127.0.0.1',args.port),Handler)
-    write_json(engine.directory/'server.json',{'url':f'http://127.0.0.1:{args.port}','storage':str(engine.directory),'pid':os.getpid()})
+    state_name='server.json' if args.port==8765 else f'server-{args.port}.json'
+    write_pointer(engine.directory/state_name,{'url':f'http://127.0.0.1:{args.port}',
+                  'storage':str(engine.directory),'pid':os.getpid(),'source':str(Path(__file__).resolve())})
     print(f'Workbench ready: http://127.0.0.1:{args.port}',flush=True)
     try:server.serve_forever()
     except KeyboardInterrupt:pass

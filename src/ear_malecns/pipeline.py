@@ -11,12 +11,12 @@ import pandas as pd
 import networkx as nx
 
 from .config import load_config
-from .fem_io import read_fem_h5
+from .fem_io import feature_input, read_fem_h5
 from .experiment import make_selftest_fem
 from .encoder import robust_envelope_feature, adaptive_rate_encoder
 from .provenance import manifest, write_json, verify_manifest, sha256
 from .stage1 import prepare_data, run_stage1
-from .controls import degree_preserving_rewire
+from .controls import degree_preserving_rewire, stratified_rewire
 from .malecns import add_local_input_fraction, save_subgraph
 
 
@@ -24,26 +24,39 @@ def calibrate(paths, tau_ms):
     """Pool training log envelopes; never fit on each test signal separately."""
     from scipy.signal import hilbert
     from scipy.ndimage import gaussian_filter1d
-    values = []
+    values, units, models, sources = [], set(), set(), {}
     for path in paths:
+        path = Path(path)
         data = read_fem_h5(path)
-        env = gaussian_filter1d(np.abs(hilbert(data['stapes_velocity_m_s'])),
+        signal, _, unit = feature_input(data)
+        units.add(unit)
+        models.add(data['fem_version'])
+        if path.name in sources:
+            raise ValueError('Use distinct filenames for the calibration response set')
+        sources[path.name] = sha256(path)
+        env = gaussian_filter1d(np.abs(hilbert(signal)),
                                max(tau_ms * .001 * data['sample_rate_hz'], 1.0))
         values.append(np.log(env + 1e-15))
     if not values:
         raise ValueError('At least one calibration FEM file is required')
+    if len(units) != 1 or len(models) != 1:
+        raise ValueError('Calibration responses must use the same unit and model_id')
     low, high = np.quantile(np.concatenate(values), [.05, .95])
     if high <= low:
         raise ValueError('Calibration set has no envelope dynamic range')
     return dict(q_low=float(low), q_high=float(high), envelope_tau_ms=tau_ms,
-                source_files={str(p): sha256(p) for p in paths})
+                input_unit=units.pop(), model_id=models.pop(), training_sources=sources,
+                source='Pooled declared calibration responses. Keep test stimuli separate.')
 
 
 def encode_events(data, cfg, calibration, count):
     e = cfg['encoder']
     if calibration['envelope_tau_ms'] != e['envelope_tau_ms']:
         raise ValueError('Calibration smoothing differs from encoder configuration')
-    z, _ = robust_envelope_feature(data['stapes_velocity_m_s'], data['sample_rate_hz'],
+    signal, _, unit = feature_input(data)
+    if calibration.get('input_unit', unit) != unit:
+        raise ValueError(f'Encoder calibration unit differs from signal unit {unit}')
+    z, _ = robust_envelope_feature(signal, data['sample_rate_hz'],
                                   e['envelope_tau_ms'], calibration['q_low'], calibration['q_high'])
     rate = adaptive_rate_encoder(z, data['sample_rate_hz'], **{k: e[k] for k in
                     ['adaptation_tau_ms', 'r_base_hz', 'r_max_hz', 'threshold', 'gain']})
@@ -65,21 +78,25 @@ def encode_events(data, cfg, calibration, count):
     return channels[order], times[order], z, rate
 
 
-def control_snapshot(source, target, kind, seed):
+def control_snapshot(source, target, kind, seed, *, uncertain_sign=1.):
     meta = verify_manifest(source)
     nodes = pd.read_parquet(source / 'nodes.parquet')
     edges = pd.read_parquet(source / 'edges.parquet')
-    graph = nx.from_pandas_edgelist(edges, 'bodyId_pre', 'bodyId_post', edge_attr='weight', create_using=nx.DiGraph)
-    graph.add_nodes_from(nodes.bodyId)
     stats = {}
     if kind == 'rewired':
+        graph = nx.from_pandas_edgelist(edges, 'bodyId_pre', 'bodyId_post', edge_attr='weight', create_using=nx.DiGraph)
+        graph.add_nodes_from(nodes.bodyId)
         transformed = degree_preserving_rewire(graph, seed=seed)
         stats = transformed.graph
         edges = nx.to_pandas_edgelist(transformed).rename(columns={'source': 'bodyId_pre', 'target': 'bodyId_post'})
         if dict(graph.in_degree()) != dict(transformed.in_degree()) or dict(graph.out_degree()) != dict(transformed.out_degree()):
             raise ValueError('Rewiring changed node degree')
-    else:
+    elif kind == 'weight_shuffled':
         edges['weight'] = np.random.default_rng(seed).permutation(edges.weight.to_numpy())
+    elif kind == 'stratified':
+        edges, stats = stratified_rewire(edges, nodes, seed, uncertain_sign=uncertain_sign)
+    else:
+        raise ValueError(f'Unknown topology control: {kind}')
     target.mkdir(parents=True, exist_ok=False)
     save_subgraph(nodes, add_local_input_fraction(edges[['bodyId_pre', 'bodyId_post', 'weight']]), target)
     (target / 'auditory_input_cells.csv').write_bytes((source / 'auditory_input_cells.csv').read_bytes())

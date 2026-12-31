@@ -2,7 +2,40 @@
 
 2026-10-07 更新：[程序启动与使用手册](STARTUP_AND_USAGE.md) · [科研协议与论文设计](RESEARCH_PROTOCOL.md) · [更新链路图](research-pipeline.svg)。新增等 RMS 控件、65 次配对先导实验与中文术语解释，启动脚本支持 `-Research`、`-Restart`、`-PythonExecutable`。
 
-## 本机使用
+## 新版实验与启动
+
+新版可从已有 H 盘数据独立启动。无需更换 Python 环境。若在 Orca 的任务工作树，先在该源码目录执行以下命令。
+
+```powershell
+$storage = 'H:/基于人耳有限元机械响应与果蝇听觉连接组的跨物种机械感觉编码联合仿真框架/ear_malecns_manual_project'
+./start_signal_workbench.ps1 -StorageRoot $storage -Port 8767 -Study
+```
+
+`-Study` 打开本轮研究台。`-Research` 打开旧先导。省略两个开关进入单次工作台。选择端口 8767 可以同时保留 8765 上的旧版服务。同一源码和同一数据根的已运行服务会复用；若属于另一工作树，换一个端口。`-Restart` 仅作用于当前源码目录在该端口启动的服务。浏览器关闭不会删除结果。
+
+1. 在研究台观察主终点和 IPI 差异，按“研究对照”“指标”和 w₀ 过滤。95% 区间来自配对计算重复。
+2. 在“试次与回放”选择种子、IPI 与事件处理。点击“核验并回放”。打开的页面先核对冻结模型放电，再显示完整膜电压、排程到达和 SWC。
+3. 单次工作台的证据带记录机械来源、分析窗口、编码单位、标定。节点选择器在分组有差异时额外显示原图最短边数。当前图为重连时仍使用原分组。
+4. 频域导入选择 CSV、来源 JSON、独立标定 JSON，核验后可改声源。时域导入选择 HDF5 与标定，使用文件内声压。详见 [机械数据契约](MECHANICS_DATA_CONTRACT.md)。
+5. “不确定递质符号”可让未定类的 ΔV 采用 +1、0 或 −1。改动后需要重算。新单次结果不会并入已冻结研究批次。
+6. 研究台可下载当前批次的自包含 HTML、配对 CSV、种子差和协议。离线 HTML 支持筛选图表，精确电压回放需启动本机服务。
+
+已有本机环境的复现命令如下。
+
+```powershell
+$env:EAR_MALECNS_PROJECT = $storage
+$python = "$env:USERPROFILE/.virtualenvs/ear-malecns/Scripts/python.exe"
+& $python scripts/27_run_mechanism_study.py
+$id = (Get-Content "$storage/outputs/mechanism-study/latest.json" -Encoding UTF8 -Raw | ConvertFrom-Json).run_id
+& $python scripts/27_run_mechanism_study.py --verify "$storage/outputs/mechanism-study/$id"
+& $python scripts/26_prepare_mechanics.py example --name analytic_review
+& $python scripts/29_mechanical_amplitude_screen.py
+& $python scripts/30_audit_auditory_subgraph.py --reextract
+```
+
+批次计算和完整审计本机通常需几分钟。下载表、图和模型输出的历史文件保留。若导入提示带宽不足，先扩展已求解频率范围或给带限源，禁止将没有解的频率伪造为测量数据。显式时间窗、独立标定、正负号相位与物理观测含义见契约。下文为保留的 2026-10-07 启动说明。
+
+## 历史本机使用步骤
 
 项目目录为 `H:/基于人耳有限元机械响应与果蝇听觉连接组的跨物种机械感觉编码联合仿真框架/ear_malecns_manual_project`。现有环境为 `C:/Users/liyang/.virtualenvs/ear-malecns/Scripts/python.exe`，当前已安装运行依赖；无需为启动再次安装环境。
 

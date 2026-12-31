@@ -1,6 +1,8 @@
 # 声源 → MaleCNS 全链路实验工作台
 
-本机入口：http://127.0.0.1:8765 。在项目目录运行 `./start_signal_workbench.ps1` 可启动服务并打开 Edge。使用已有 Python 环境 `C:/Users/liyang/.virtualenvs/ear-malecns/Scripts/python.exe`；数据、缓存、浏览器独立配置、导入文件、日志和实验结果均位于 H 盘本项目。服务只监听本机回环地址。
+2026-12-31 新版启动及研究台操作见 [用户手册](user-manual.md)。新版新增频域复传递率、机械证据标签、等数事件、分层重连和冻结试次联动。下文保存 2026-10-07 基线记录。
+
+历史本机入口：http://127.0.0.1:8765 。在项目目录运行 `./start_signal_workbench.ps1` 可启动服务并打开 Edge。使用已有 Python 环境 `C:/Users/liyang/.virtualenvs/ear-malecns/Scripts/python.exe`；数据、缓存、浏览器独立配置、导入文件、日志和实验结果均位于 H 盘本项目。服务只监听本机回环地址。
 
 ## 先进行一次操作
 
