@@ -87,3 +87,4 @@
 - 软件验收。72 项 Python 与 13 项浏览器检查通过。比对 510 个冻结文件、计算清单和执行源码。重连试次 747 次放电逐行重合，并生成 265 份电压记录。两种机械导入在浏览器用同一解析响应均得 823 次模型放电。补充 H 盘解析频域 40 次端到端子集和默认机械 40 次复跑。结果、截图及证据索引见 `docs/DELIVERY_20261231.md`。
 - 文档。新增 [实施方案](IMPLEMENTATION_PLAN_V2.md)、[课题介绍](RESEARCH_PROPOSAL_ZH.md)、[机械数据契约](MECHANICS_DATA_CONTRACT.md) 和 [批次协议](MECHANISM_STUDY_PROTOCOL.md)，更新体系架构、用户手册、工作总结、数据出处及参数来源。Word 可编辑版由 Microsoft Word 渲染核验，保存在 H 盘工作区的 docs 交付子目录。原始附件保留。
 - GitHub。用户于 2026-12-31 明确同意将本轮源码、测试和配套文本上传至 GitHub main。发布回执单独记录。
+- GitHub 回执。功能提交 `630251bd5577aa378e61bb9c702fefc63da06c0b` 已从已核验基线快进推送到 origin/main，推送后通过 `git ls-remote` 核对提交号。46 个改动文件均为源码、配置、测试、维护文件或 Markdown，运行的 34 个模块和网页文件哈希与提交字节一致。原始数据、模型、环境和生成结果均未上传。
